@@ -21,9 +21,9 @@ jobs:
       - name: Setup OpenOrbis PS4 Toolchain
         run: |
           mkdir -p /tmp/oo /tmp/oo_dl
-          gh release download -R OpenOrbis/OpenOrbis-PS4-Toolchain -D /tmp/oo_dl
+          gh release download -R OpenOrbis/OpenOrbis-PS4-Toolchain -D /tmp/oo_dl --pattern "*linux*" --pattern "*toolchain*"
           ls -la /tmp/oo_dl
-          FILE=$(find /tmp/oo_dl -type f \( -name "*linux*" -o -name "*toolchain*" \) | head -n 1)
+          FILE=$(find /tmp/oo_dl -type f | head -n 1)
           echo "Extracting $FILE"
           tar -xzf "$FILE" -C /tmp/oo || unzip -q "$FILE" -d /tmp/oo
           if [ -d /tmp/oo/OpenOrbis-PS4-Toolchain ]; then mv /tmp/oo/OpenOrbis-PS4-Toolchain/* /tmp/oo/; fi
