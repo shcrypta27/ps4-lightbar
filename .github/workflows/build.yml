@@ -14,13 +14,13 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang lld make git wget unzip
+          sudo apt-get install -y clang lld make git wget tar
 
       - name: Setup OpenOrbis PS4 Toolchain
         run: |
           mkdir -p /tmp/oo
-          wget -q https://github.com -O /tmp/oo.zip
-          unzip -q /tmp/oo.zip -d /tmp/oo
+          wget -q https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain/releases/download/v0.5.4/toolchain-llvm-18.tar.gz -O /tmp/oo.tar.gz
+          tar -xzf /tmp/oo.tar.gz -C /tmp/oo
           chmod +x /tmp/oo/bin/linux/*
 
       - name: Setup GoldHEN Plugins SDK
