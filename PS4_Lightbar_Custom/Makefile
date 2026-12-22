@@ -7,7 +7,7 @@ SRCS   := source/main.c source/effects.c
 OBJS   := $(SRCS:source/%.c=build/%.o)
 CFLAGS := --target=x86_64-pc-freebsd12-elf -fPIC -funwind-tables -O2 -Wall -D__FINAL__=1 -D__USE_KLOG__ \
           -isysroot $(TC) -isystem $(TC)/include -I$(SDK)/include -Iinclude
-LIBS   := -lSceLibcInternal -lkernel -lSceSysmodule -lScePad -lSceUserService
+LIBS   := -lGoldHEN_Hook -lSceLibcInternal -lkernel -lSceSysmodule -lScePad -lSceUserService
 
 all: $(TARGET).prx
 
