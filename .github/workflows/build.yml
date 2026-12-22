@@ -14,15 +14,16 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang lld make git wget unzip
+          sudo apt-get install -y clang lld make git curl tar unzip jq
 
       - name: Setup OpenOrbis PS4 Toolchain
         run: |
-          HOST="github.com"
           mkdir -p /tmp/oo
-          wget -q "https://${HOST}/OpenOrbis/OpenOrbis-PS4-Toolchain/releases/download/v0.5.3/v0.5.3.zip" -O /tmp/oo.zip
-          unzip -q /tmp/oo.zip -d /tmp/oo
-          chmod +x /tmp/oo/bin/linux/*
+          URL=$(curl -s https://github.com | jq -r '.assets[] | select(.name | test("linux|toolchain|tar\\.gz|zip")) | .browser_download_url' | head -n 1)
+          echo "Downloading: $URL"
+          curl -L "$URL" -o /tmp/oo_pkg
+          tar -xzf /tmp/oo_pkg -C /tmp/oo || unzip -q /tmp/oo_pkg -d /tmp/oo
+          chmod -R +x /tmp/oo/bin/
 
       - name: Setup GoldHEN Plugins SDK
         run: |
