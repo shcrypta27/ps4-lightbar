@@ -20,14 +20,14 @@ jobs:
 
       - name: Setup OpenOrbis PS4 Toolchain
         run: |
-          mkdir -p /tmp/oo
+          mkdir -p /tmp/oo /tmp/oo_dl
           gh release download -R OpenOrbis/OpenOrbis-PS4-Toolchain -D /tmp/oo_dl
-          FILE=$(find /tmp/oo_dl -type f \( -name "*linux*" -o -name "*toolchain*" -o -name "*.tar.gz" -o -name "*.zip" \) | head -n 1)
-          case "$FILE" in
-            *.tar.gz|*.tgz) tar -xzf "$FILE" -C /tmp/oo ;;
-            *.zip) unzip -q "$FILE" -d /tmp/oo ;;
-          esac
+          ls -la /tmp/oo_dl
+          FILE=$(find /tmp/oo_dl -type f \( -name "*linux*" -o -name "*toolchain*" \) | head -n 1)
+          echo "Extracting $FILE"
+          tar -xzf "$FILE" -C /tmp/oo || unzip -q "$FILE" -d /tmp/oo
           if [ -d /tmp/oo/OpenOrbis-PS4-Toolchain ]; then mv /tmp/oo/OpenOrbis-PS4-Toolchain/* /tmp/oo/; fi
+          ls -la /tmp/oo
           chmod -R +x /tmp/oo/bin/
 
       - name: Setup GoldHEN Plugins SDK
