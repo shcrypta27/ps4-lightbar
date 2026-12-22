@@ -1,0 +1,42 @@
+name: Build PS4 PRX
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang lld make git wget unzip
+
+      - name: Setup OpenOrbis PS4 Toolchain
+        run: |
+          mkdir -p /tmp/oo
+          wget -q https://github.com -O /tmp/oo.zip
+          unzip -q /tmp/oo.zip -d /tmp/oo
+          chmod +x /tmp/oo/bin/linux/*
+
+      - name: Setup GoldHEN Plugins SDK
+        run: |
+          git clone --recursive https://github.com /tmp/goldhen_sdk
+          export OO_PS4_TOOLCHAIN=/tmp/oo
+          make -C /tmp/goldhen_sdk
+
+      - name: Build lightbar_custom.prx
+        run: |
+          export OO_PS4_TOOLCHAIN=/tmp/oo
+          export GOLDHEN_SDK=/tmp/goldhen_sdk
+          make
+
+      - name: Upload PRX artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: lightbar_custom_prx
+          path: lightbar_custom.prx
