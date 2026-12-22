@@ -18,8 +18,9 @@ jobs:
 
       - name: Setup OpenOrbis PS4 Toolchain
         run: |
+          API="https://github.com"
           mkdir -p /tmp/oo
-          URL=$(curl -s https://github.com | jq -r '.assets[] | select(.name | test("linux|toolchain|tar\\.gz|zip")) | .browser_download_url' | head -n 1)
+          URL=$(curl -s "https://${API}/repos/OpenOrbis/OpenOrbis-PS4-Toolchain/releases/latest" | jq -r '.assets[] | select(.name | test("linux|toolchain|tar\\.gz|zip")) | .browser_download_url' | head -n 1)
           echo "Downloading: $URL"
           curl -L "$URL" -o /tmp/oo_pkg
           tar -xzf /tmp/oo_pkg -C /tmp/oo || unzip -q /tmp/oo_pkg -d /tmp/oo
