@@ -1,0 +1,76 @@
+name: Build PS4 Lightbar Custom PRX
+
+on:
+  push:
+    paths:
+      - 'PS4_Lightbar_Custom/**'
+      - '.github/workflows/build.yml'
+  pull_request:
+    paths:
+      - 'PS4_Lightbar_Custom/**'
+      - '.github/workflows/build.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    env:
+      OO_TOOLCHAIN_VERSION: v0.5.4
+      OO_PS4_TOOLCHAIN: ${{ github.workspace }}/OpenOrbis-PS4-Toolchain
+      GOLDHEN_SDK: ${{ github.workspace }}/GoldHEN_Plugins_SDK
+
+    steps:
+      - name: Check out project
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential clang lld llvm curl ca-certificates tar zip
+
+      - name: Install official OpenOrbis PS4 Toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$OO_PS4_TOOLCHAIN"
+          curl --fail --location --retry 3 \
+            "https://github.com{OO_TOOLCHAIN_VERSION}/${OO_TOOLCHAIN_VERSION}.tar.gz" \
+            -o /tmp/openorbis-toolchain.tar.gz
+          tar -xzf /tmp/openorbis-toolchain.tar.gz -C "$OO_PS4_TOOLCHAIN"
+          test -x "$OO_PS4_TOOLCHAIN/bin/linux/create-fself"
+          test -f "$OO_PS4_TOOLCHAIN/link.x"
+
+      - name: Install and build official GoldHEN Plugins SDK
+        uses: actions/checkout@v4
+        with:
+          repository: GoldHEN/GoldHEN_Plugins_SDK
+          ref: main
+          path: GoldHEN_Plugins_SDK
+
+      - name: Build GoldHEN SDK static library
+        run: |
+          set -euo pipefail
+          make -C "$GOLDHEN_SDK"
+          test -f "$GOLDHEN_SDK/libGoldHEN_Hook.a"
+          test -f "$GOLDHEN_SDK/build/crtprx.o"
+
+      - name: Build lightbar_custom.prx
+        working-directory: PS4_Lightbar_Custom
+        run: |
+          set -euo pipefail
+          make clean
+          make
+          test -s lightbar_custom.prx
+
+      - name: Upload PRX artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: lightbar_custom-prx
+          path: PS4_Lightbar_Custom/lightbar_custom.prx
+          if-no-files-found: error
+          compression-level: 0
