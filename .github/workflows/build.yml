@@ -7,6 +7,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -14,22 +16,23 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang lld make git curl tar unzip jq
+          sudo apt-get install -y clang lld make tar unzip
 
       - name: Setup OpenOrbis PS4 Toolchain
         run: |
-          API="https://github.com"
           mkdir -p /tmp/oo
-          URL=$(curl -s "https://${API}/repos/OpenOrbis/OpenOrbis-PS4-Toolchain/releases/latest" | jq -r '.assets[] | select(.name | test("linux|toolchain|tar\\.gz|zip")) | .browser_download_url' | head -n 1)
-          echo "Downloading: $URL"
-          curl -L "$URL" -o /tmp/oo_pkg
-          tar -xzf /tmp/oo_pkg -C /tmp/oo || unzip -q /tmp/oo_pkg -d /tmp/oo
+          gh release download -R OpenOrbis/OpenOrbis-PS4-Toolchain -D /tmp/oo_dl
+          FILE=$(find /tmp/oo_dl -type f \( -name "*linux*" -o -name "*toolchain*" -o -name "*.tar.gz" -o -name "*.zip" \) | head -n 1)
+          case "$FILE" in
+            *.tar.gz|*.tgz) tar -xzf "$FILE" -C /tmp/oo ;;
+            *.zip) unzip -q "$FILE" -d /tmp/oo ;;
+          esac
+          if [ -d /tmp/oo/OpenOrbis-PS4-Toolchain ]; then mv /tmp/oo/OpenOrbis-PS4-Toolchain/* /tmp/oo/; fi
           chmod -R +x /tmp/oo/bin/
 
       - name: Setup GoldHEN Plugins SDK
         run: |
-          HOST="github.com"
-          git clone --recursive "https://${HOST}/GoldHEN/GoldHEN_Plugins_SDK.git" /tmp/goldhen_sdk
+          gh repo clone GoldHEN/GoldHEN_Plugins_SDK /tmp/goldhen_sdk -- --recursive
           export OO_PS4_TOOLCHAIN=/tmp/oo
           make -C /tmp/goldhen_sdk
 
@@ -37,10 +40,11 @@ jobs:
         run: |
           export OO_PS4_TOOLCHAIN=/tmp/oo
           export GOLDHEN_SDK=/tmp/goldhen_sdk
+          cd PS4_Lightbar_Custom
           make
 
       - name: Upload PRX artifact
         uses: actions/upload-artifact@v4
         with:
           name: lightbar_custom_prx
-          path: lightbar_custom.prx
+          path: PS4_Lightbar_Custom/lightbar_custom.prx
