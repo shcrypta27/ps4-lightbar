@@ -37,9 +37,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          GH="github.com"
           mkdir -p "$OO_PS4_TOOLCHAIN"
           curl --fail --location --retry 3 \
-            "https://github.com{OO_TOOLCHAIN_VERSION}/${OO_TOOLCHAIN_VERSION}.tar.gz" \
+            "https://${GH}/OpenOrbis/OpenOrbis-PS4-Toolchain/releases/download/${OO_TOOLCHAIN_VERSION}/${OO_TOOLCHAIN_VERSION}.tar.gz" \
             -o /tmp/openorbis-toolchain.tar.gz
           tar -xzf /tmp/openorbis-toolchain.tar.gz -C "$OO_PS4_TOOLCHAIN"
           test -x "$OO_PS4_TOOLCHAIN/bin/linux/create-fself"
