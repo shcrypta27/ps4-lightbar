@@ -1,7 +1,8 @@
-/* Lightbar Studio (shcrypta) - GoldHEN plugin */
+/* Lightbar Studio (shcrypta) - GoldHEN Plugin */
 #include <stdio.h>
 #include <string.h>
 #include <stdint.h>
+#include <math.h>
 #include <orbis/libkernel.h>
 #include <orbis/Pad.h>
 #include <orbis/UserService.h>
@@ -10,7 +11,17 @@
 #define LOCK_PATH   "/data/GoldHEN/lightbar_app.lock"
 #define EXPORT      __attribute__((visibility("default")))
 
-enum { MODE_OFF = 0, MODE_SOLID, MODE_RAINBOW, MODE_BREATHING, MODE_PULSE };
+enum {
+    MODE_OFF = 0,
+    MODE_SOLID,
+    MODE_RAINBOW,
+    MODE_WAVE_RAINBOW,
+    MODE_PRISM_SHIFT,
+    MODE_BREATHING,
+    MODE_PULSE,
+    MODE_POLICE,
+    MODE_MAX
+};
 
 typedef struct {
     int mode, r, g, b, speed, brightness;
@@ -19,7 +30,7 @@ typedef struct {
 EXPORT const char *g_pluginName = "lightbar_custom";
 EXPORT const char *g_pluginDesc = "Lightbar Studio (shcrypta)";
 EXPORT const char *g_pluginAuth = "shcrypta";
-EXPORT uint32_t g_pluginVersion = 0x00000301;
+EXPORT uint32_t g_pluginVersion = 0x00000303;
 
 static Config g_cfg = { MODE_SOLID, 0, 240, 255, 5, 100 };
 static OrbisPthreadMutex g_mutex;
@@ -41,7 +52,7 @@ static void config_load(void) {
     char line[64];
     while (fgets(line, sizeof(line), f)) {
         int v;
-        if (sscanf(line, "mode=%d", &v) == 1) c.mode = clampi(v, MODE_OFF, MODE_PULSE);
+        if (sscanf(line, "mode=%d", &v) == 1) c.mode = clampi(v, MODE_OFF, MODE_MAX - 1);
         else if (sscanf(line, "r=%d", &v) == 1) c.r = clampi(v, 0, 255);
         else if (sscanf(line, "g=%d", &v) == 1) c.g = clampi(v, 0, 255);
         else if (sscanf(line, "b=%d", &v) == 1) c.b = clampi(v, 0, 255);
@@ -64,7 +75,8 @@ static long lock_beat(void) {
 }
 
 static void hue_to_rgb(int hue, int *r, int *g, int *b) {
-    int region = (hue / 256) % 6;
+    hue = ((hue % 1536) + 1536) % 1536;
+    int region = hue / 256;
     int x = hue % 256;
     switch (region) {
         case 0:  *r = 255;     *g = x;       *b = 0;       break;
@@ -76,44 +88,76 @@ static void hue_to_rgb(int hue, int *r, int *g, int *b) {
     }
 }
 
-static int smooth_wave(uint64_t t, uint64_t period) {
-    int x = (int)((t % period) * 2000 / period);
-    if (x > 1000) x = 2000 - x;
-    return (int)((int64_t)x * x * (3000 - 2 * x) / 1000000);
-}
-
 static OrbisPadColor effect_color(const Config *c, uint64_t us) {
     int r = c->r, g = c->g, b = c->b;
-    int level = 1000;
-    uint64_t t = us / 1000 * (uint64_t)c->speed;
+    double sec = (double)us / 1000000.0;
+    double spd = 0.45 + (double)c->speed * 0.35;
+    double mult = 1.0;
 
     if (c->mode == MODE_RAINBOW) {
-        hue_to_rgb((int)((t / 12) % 1536), &r, &g, &b);
+        int hue = (int)fmod(sec * spd * 320.0, 1536.0);
+        hue_to_rgb(hue, &r, &g, &b);
+    } else if (c->mode == MODE_WAVE_RAINBOW) {
+        double phase = sec * spd * 1.4;
+        int hue = (int)fmod(phase * 512.0 + sin(phase * 3.14159) * 180.0, 1536.0);
+        hue_to_rgb(hue, &r, &g, &b);
+        mult = 0.25 + 0.75 * ((sin(phase * 6.28318) + 1.0) * 0.5);
+    } else if (c->mode == MODE_PRISM_SHIFT) {
+        int step = (int)(sec * spd * 3.2) % 6;
+        hue_to_rgb(step * 256, &r, &g, &b);
     } else if (c->mode == MODE_BREATHING) {
-        level = 80 + smooth_wave(t, 16000) * 920 / 1000;
+        double wave = (sin(sec * spd * 2.4) + 1.0) * 0.5;
+        mult = 0.08 + 0.92 * (wave * wave);
     } else if (c->mode == MODE_PULSE) {
-        int p = (int)(t % 6000);
-        level = 100;
-        if (p < 900) level += smooth_wave((uint64_t)p, 900) * 900 / 1000;
-        else if (p >= 1200 && p < 2100) level += smooth_wave((uint64_t)(p - 1200), 900) * 900 / 1000;
+        double cyc = fmod(sec * spd * 0.9, 1.0);
+        if (cyc < 0.16) {
+            mult = 0.10 + 0.90 * sin((cyc / 0.16) * 3.14159);
+        } else if (cyc >= 0.24 && cyc < 0.40) {
+            mult = 0.10 + 0.90 * sin(((cyc - 0.24) / 0.16) * 3.14159);
+        } else {
+            mult = 0.08;
+        }
+    } else if (c->mode == MODE_POLICE) {
+        int flash = (int)(sec * spd * 7.0) % 4;
+        if (flash == 0) { r = 255; g = 0; b = 0; }
+        else if (flash == 2) { r = 0; g = 40; b = 255; }
+        else { r = 10; g = 0; b = 20; }
     }
 
-    int scale = c->brightness * level / 100;
-    r = r * scale / 1000;
-    g = g * scale / 1000;
-    b = b * scale / 1000;
+    double bright = ((double)c->brightness / 100.0) * mult;
+    r = clampi((int)(r * bright), 0, 255);
+    g = clampi((int)(g * bright), 0, 255);
+    b = clampi((int)(b * bright), 0, 255);
 
-    int peak = r > g ? (r > b ? r : b) : (g > b ? g : b);
-    if (peak < 13) {
-        if (peak == 0) b = 13;
-        else { r = r * 13 / peak; g = g * 13 / peak; b = b * 13 / peak; }
+    if (r + g + b < 15) {
+        if (c->r >= c->g && c->r >= c->b) r = 12;
+        else if (c->g >= c->r && c->g >= c->b) g = 12;
+        else b = 12;
     }
     OrbisPadColor out = { (uint8_t)r, (uint8_t)g, (uint8_t)b, 255 };
     return out;
 }
 
+static void notify_msg(const char *msg) {
+    OrbisNotificationRequest req;
+    memset(&req, 0, sizeof(req));
+    req.type = NotificationRequest;
+    req.targetId = -1;
+    req.useIconImageUri = 1;
+    snprintf(req.message, sizeof(req.message), "%s", msg);
+    snprintf(req.iconUri, sizeof(req.iconUri), "%s", "file:///user/appmeta/BREW00001/icon0.png");
+    sceKernelSendNotificationRequest(0, &req, sizeof(req), 0);
+}
+
 static void *watch_thread(void *arg) {
     (void)arg;
+    for (int w = 0; w < 25 && __atomic_load_n(&g_running, __ATOMIC_ACQUIRE); w++) {
+        sceKernelUsleep(100000);
+    }
+    if (__atomic_load_n(&g_running, __ATOMIC_ACQUIRE)) {
+        notify_msg("Open Lightbar Studio app to customize colors & effects!");
+    }
+
     long last = lock_beat();
     int stale = 0, ticks = 0;
     while (__atomic_load_n(&g_running, __ATOMIC_ACQUIRE)) {
@@ -135,7 +179,7 @@ static void *watch_thread(void *arg) {
 static void *led_thread(void *arg) {
     (void)arg;
     int32_t handle = -1;
-    int retry = 0;
+    int retry = 0, was_off = 0;
     while (__atomic_load_n(&g_running, __ATOMIC_ACQUIRE)) {
         scePthreadMutexLock(&g_mutex);
         Config c = g_cfg;
@@ -146,27 +190,24 @@ static void *led_thread(void *arg) {
             if (sceUserServiceGetInitialUser(&user) == 0) {
                 handle = scePadGetHandle(user, 0, 0);
             }
-            retry = 150;
+            retry = 250;
         }
 
-        if (handle >= 0 && c.mode != MODE_OFF && !__atomic_load_n(&g_appLocked, __ATOMIC_ACQUIRE)) {
-            OrbisPadColor color = effect_color(&c, sceKernelGetProcessTime());
-            scePadSetLightBar(handle, &color);
+        if (handle >= 0 && !__atomic_load_n(&g_appLocked, __ATOMIC_ACQUIRE)) {
+            if (c.mode == MODE_OFF) {
+                if (!was_off) {
+                    scePadResetLightBar(handle);
+                    was_off = 1;
+                }
+            } else {
+                was_off = 0;
+                OrbisPadColor color = effect_color(&c, sceKernelGetProcessTime());
+                scePadSetLightBar(handle, &color);
+            }
         }
-        sceKernelUsleep(8000);
+        sceKernelUsleep(4000);
     }
     return NULL;
-}
-
-static void notify_loaded(void) {
-    OrbisNotificationRequest req;
-    memset(&req, 0, sizeof(req));
-    req.type = NotificationRequest;
-    req.targetId = -1;
-    req.useIconImageUri = 1;
-    snprintf(req.message, sizeof(req.message), "%s", "Lightbar Studio (shcrypta) Loaded!");
-    snprintf(req.iconUri, sizeof(req.iconUri), "%s", "file:///user/appmeta/BREW00001/icon0.png");
-    sceKernelSendNotificationRequest(0, &req, sizeof(req), 0);
 }
 
 EXPORT int32_t plugin_load(int32_t argc, const char *argv[]) {
@@ -180,7 +221,7 @@ EXPORT int32_t plugin_load(int32_t argc, const char *argv[]) {
     g_watchStarted = scePthreadCreate(&g_watchThread, NULL, watch_thread, NULL, "lb_watch") == 0;
     g_ledStarted = scePthreadCreate(&g_ledThread, NULL, led_thread, NULL, "lb_led") == 0;
 
-    notify_loaded();
+    notify_msg("Lightbar Studio (shcrypta) Loaded!");
     return 0;
 }
 
