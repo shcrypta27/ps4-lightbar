@@ -22,7 +22,7 @@ typedef struct {
 EXPORT const char *g_pluginName = "lightbar_custom";
 EXPORT const char *g_pluginDesc = "Lightbar Studio (shcrypta)";
 EXPORT const char *g_pluginAuth = "shcrypta";
-EXPORT uint32_t g_pluginVersion = 0x00000402;
+EXPORT uint32_t g_pluginVersion = 0x00000403;
 
 static Config g_cfg = { MODE_STATIC, 0, 230, 118, 5, 100 };
 static OrbisPthreadMutex g_mutex;
@@ -33,9 +33,9 @@ static int g_ledStarted;
 static int g_running;
 static int g_appLocked;
 
-static detour_t g_hkSetLightBar;
-static detour_t g_hkResetLightBar;
-static detour_t g_hkSetLightBarBreathe;
+static Detour g_hkSetLightBar;
+static Detour g_hkResetLightBar;
+static Detour g_hkSetLightBarBreathe;
 static int g_hasSetHook;
 static int g_hasResetHook;
 static int g_hasBreatheHook;
@@ -89,7 +89,7 @@ static OrbisPadColor current_pad_color(const Config *c) {
 }
 
 static int32_t hk_scePadSetLightBar(int32_t handle, const OrbisPadColor *inputColor) {
-    int32_t (*orig)(int32_t, const OrbisPadColor *) = (void *)g_hkSetLightBar.stub;
+    int32_t (*orig)(int32_t, const OrbisPadColor *) = (void *)g_hkSetLightBar.Stub;
 
     if (!__atomic_load_n(&g_appLocked, __ATOMIC_ACQUIRE)) {
         scePthreadMutexLock(&g_mutex);
@@ -105,7 +105,7 @@ static int32_t hk_scePadSetLightBar(int32_t handle, const OrbisPadColor *inputCo
 }
 
 static int32_t hk_scePadResetLightBar(int32_t handle) {
-    int32_t (*origReset)(int32_t) = (void *)g_hkResetLightBar.stub;
+    int32_t (*origReset)(int32_t) = (void *)g_hkResetLightBar.Stub;
 
     if (!__atomic_load_n(&g_appLocked, __ATOMIC_ACQUIRE)) {
         scePthreadMutexLock(&g_mutex);
@@ -113,7 +113,7 @@ static int32_t hk_scePadResetLightBar(int32_t handle) {
         scePthreadMutexUnlock(&g_mutex);
 
         if (c.mode != MODE_OFF && g_hasSetHook) {
-            int32_t (*origSet)(int32_t, const OrbisPadColor *) = (void *)g_hkSetLightBar.stub;
+            int32_t (*origSet)(int32_t, const OrbisPadColor *) = (void *)g_hkSetLightBar.Stub;
             OrbisPadColor custom = current_pad_color(&c);
             return origSet(handle, &custom);
         }
@@ -122,7 +122,7 @@ static int32_t hk_scePadResetLightBar(int32_t handle) {
 }
 
 static int32_t hk_scePadSetLightBarBreathe(int32_t handle, const void *param) {
-    int32_t (*origBreathe)(int32_t, const void *) = (void *)g_hkSetLightBarBreathe.stub;
+    int32_t (*origBreathe)(int32_t, const void *) = (void *)g_hkSetLightBarBreathe.Stub;
 
     if (!__atomic_load_n(&g_appLocked, __ATOMIC_ACQUIRE)) {
         scePthreadMutexLock(&g_mutex);
@@ -130,7 +130,7 @@ static int32_t hk_scePadSetLightBarBreathe(int32_t handle, const void *param) {
         scePthreadMutexUnlock(&g_mutex);
 
         if (c.mode != MODE_OFF && g_hasSetHook) {
-            int32_t (*origSet)(int32_t, const OrbisPadColor *) = (void *)g_hkSetLightBar.stub;
+            int32_t (*origSet)(int32_t, const OrbisPadColor *) = (void *)g_hkSetLightBar.Stub;
             OrbisPadColor custom = current_pad_color(&c);
             return origSet(handle, &custom);
         }
@@ -150,17 +150,17 @@ static void install_pad_hooks(void) {
     sceKernelDlsym(padMod, "scePadSetLightBarBreathe", &addrBreathe);
 
     if (addrSet) {
-        Detour_Construct(&g_hkSetLightBar, DETOUR_MODE_NOT_USED);
+        Detour_Construct(&g_hkSetLightBar, 0);
         Detour_DetourFunction(&g_hkSetLightBar, addrSet, hk_scePadSetLightBar);
         g_hasSetHook = 1;
     }
     if (addrReset) {
-        Detour_Construct(&g_hkResetLightBar, DETOUR_MODE_NOT_USED);
+        Detour_Construct(&g_hkResetLightBar, 0);
         Detour_DetourFunction(&g_hkResetLightBar, addrReset, hk_scePadResetLightBar);
         g_hasResetHook = 1;
     }
     if (addrBreathe) {
-        Detour_Construct(&g_hkSetLightBarBreathe, DETOUR_MODE_NOT_USED);
+        Detour_Construct(&g_hkSetLightBarBreathe, 0);
         Detour_DetourFunction(&g_hkSetLightBarBreathe, addrBreathe, hk_scePadSetLightBarBreathe);
         g_hasBreatheHook = 1;
     }
@@ -242,7 +242,7 @@ static void *led_thread(void *arg) {
             if (c.mode == MODE_OFF) {
                 if (!was_off) {
                     if (g_hasResetHook) {
-                        int32_t (*origReset)(int32_t) = (void *)g_hkResetLightBar.stub;
+                        int32_t (*origReset)(int32_t) = (void *)g_hkResetLightBar.Stub;
                         origReset(handle);
                     } else {
                         scePadResetLightBar(handle);
@@ -258,7 +258,7 @@ static void *led_thread(void *arg) {
                 if (packed != last_packed || !g_hasSetHook || ++keepalive >= 25) {
                     keepalive = 0;
                     if (g_hasSetHook) {
-                        int32_t (*origSet)(int32_t, const OrbisPadColor *) = (void *)g_hkSetLightBar.stub;
+                        int32_t (*origSet)(int32_t, const OrbisPadColor *) = (void *)g_hkSetLightBar.Stub;
                         origSet(handle, &color);
                     } else {
                         scePadSetLightBar(handle, &color);
