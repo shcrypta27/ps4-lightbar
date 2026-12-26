@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/icon0.png" alt="Lightbar Studio Logo" width="160" />
+  <img src="assets/pic0.png" alt="Lightbar Studio Logo" width="420" />
 </p>
 
 <h1 align="center">Lightbar Studio PRX</h1>
