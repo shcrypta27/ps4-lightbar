@@ -405,7 +405,3 @@ return 0;
 }
 EXPORT int32_t module_start(size_t argc, const void *args) { (void)argc; (void)args; return 0; }
 EXPORT int32_t module_stop(size_t argc, const void *args) { (void)argc; (void)args; return 0; }
-
-<FollowUp>
-Let me know if you also want me to check your **PS4 app's `main.c`** or **your plugin's `Makefile`** before you test the updated `.prx` in GTA V.
-</FollowUp>
